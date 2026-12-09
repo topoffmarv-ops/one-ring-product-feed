@@ -1,0 +1,47 @@
+name: Validate and publish compact One Ring feed
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: one-ring-compact-feed
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: vars.COMPACT_FEED_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify generator
+        run: python -X utf8 -m unittest discover -s tests -p test_compact_feed.py
+      - name: Build and check public prices
+        run: python -X utf8 -m one_ring_ads.compact_feed --publication --output "$RUNNER_TEMP/feed.json"
+      - name: Replace only the validated feed
+        if: vars.COMPACT_FEED_PUBLISH == 'true'
+        env:
+          CF_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID }}
+          CF_FEED_NAMESPACE: ${{ vars.CF_FEED_NAMESPACE }}
+          CF_KV_TOKEN: ${{ secrets.CF_KV_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$CF_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]
+          [[ "$CF_FEED_NAMESPACE" =~ ^[a-fA-F0-9]{32}$ ]]
+          test -n "$CF_KV_TOKEN"
+          curl --silent --show-error --fail --max-time 25 --request PUT \
+            --header "Authorization: Bearer $CF_KV_TOKEN" \
+            --header 'Content-Type: application/octet-stream' \
+            --data-binary "@$RUNNER_TEMP/feed.json" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/storage/kv/namespaces/$CF_FEED_NAMESPACE/values/current" \
+            | jq -e '.success == true' >/dev/null

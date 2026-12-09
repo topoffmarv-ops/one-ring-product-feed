@@ -1,0 +1,14 @@
+.env
+.env.*
+__pycache__/
+*.py[cod]
+.venv/
+data/
+private/
+*.csv
+*.sqlite*
+*.db
+*.pem
+*.key
+*.zip
+deploy/compact-feed/wrangler.toml

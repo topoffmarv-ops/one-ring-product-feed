@@ -1,0 +1,8 @@
+name = "one-ring-compact-feed"
+main = "worker.mjs"
+compatibility_date = "2026-12-09"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "FEED"
+id = "REPLACE_WITH_NAMESPACE_ID"
