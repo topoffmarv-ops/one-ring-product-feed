@@ -16,7 +16,7 @@ jobs:
   publish:
     if: vars.COMPACT_FEED_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
@@ -24,10 +24,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Verify generator
         run: python -X utf8 -m unittest discover -s tests -p test_compact_feed.py
+      - name: Verify Worker
+        run: node --test deploy/compact-feed/worker.test.mjs
       - name: Build and check public prices
         run: python -X utf8 -m one_ring_ads.compact_feed --publication --output "$RUNNER_TEMP/feed.json"
+      - name: Validate the generated payload with the Worker
+        run: node deploy/compact-feed/check-payload.mjs "$RUNNER_TEMP/feed.json"
       - name: Replace only the validated feed
         if: vars.COMPACT_FEED_PUBLISH == 'true'
         env:
@@ -45,3 +52,6 @@ jobs:
             --data-binary "@$RUNNER_TEMP/feed.json" \
             "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/storage/kv/namespaces/$CF_FEED_NAMESPACE/values/current" \
             | jq -e '.success == true' >/dev/null
+      - name: Verify the new feed on the public Worker
+        if: vars.COMPACT_FEED_PUBLISH == 'true'
+        run: node deploy/compact-feed/check-payload.mjs "$RUNNER_TEMP/feed.json" --live

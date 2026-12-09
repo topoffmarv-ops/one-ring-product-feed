@@ -31,3 +31,17 @@ python -X utf8 -m one_ring_ads.compact_feed --publication --output data/compact-
 6. Директ подключайте отдельной операцией после проверки HTTPS и расписания. Яндекс обычно получает фид раз в сутки, иногда чаще. Свежий файл по URL или ответ 503 не гарантируют немедленного изменения ранее импортированной цены. [Обновление фидов в Директе](https://yandex.ru/support/direct/ru/feeds/add)
 
 Общая реклама «Умное кольцо нового поколения» может использовать существующее комбинаторное объявление с главной или каталогом. Фиктивный товар для этого не нужен.
+
+## Подключение уже созданного Worker и KV
+
+Существующий Worker читает `FEED/current`. Для публикации в GitHub откройте Settings → Secrets and variables → Actions.
+
+- Secret `CF_KV_TOKEN` — в Cloudflare «My Profile → API Tokens → Create Token → Custom Token». Выберите разрешение аккаунта Workers KV Storage Edit (в документации API — Workers KV Storage Write) и ограничьте нужным аккаунтом.
+- Variable `CF_ACCOUNT_ID` — Account ID нужного аккаунта, из раздела Overview Cloudflare.
+- Variable `CF_FEED_NAMESPACE` — ID существующего namespace `one-ring-product-feed` в разделе Storage & databases → KV. Указывайте ID, а не имя namespace или имя binding.
+- Variable `COMPACT_FEED_ENABLED=true` включает подготовку и проверку. Сначала оставьте `COMPACT_FEED_PUBLISH` выключенной и запустите workflow вручную.
+- После успешной проверки установите `COMPACT_FEED_PUBLISH=true` и повторите Run workflow. Успешный запуск должен подтвердить, что публичный адрес возвращает байт в байт тот же новый XML из 11 предложений. Возможна небольшая задержка распространения KV.
+
+Репозиторий не требует секретов Яндекса или доступа на запись в Tilda. Проверка выполняется каждые 15 минут. Если сборка или локальная проверка Worker не прошла, ключ `current` не перезаписывается. Устаревший ключ Worker перестаёт отдавать по своим правилам свежести.
+
+[Запись Cloudflare KV](https://developers.cloudflare.com/api/resources/kv/subresources/namespaces/subresources/values/methods/update/) · [Секреты GitHub Actions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
