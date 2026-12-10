@@ -22,9 +22,15 @@ test("serves verified feed and HEAD without caching", async () => {
   assert.equal(await (await request(state, now, "HEAD")).text(), "");
 });
 
-test("rejects empty, stale, corrupted and expired promotional feeds", async () => {
+test("serves the last verified feed when publication is delayed", async () => {
+  const response = await request(state, now + 120 * 60_000);
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), xml);
+});
+
+test("rejects empty, corrupted and expired promotional feeds", async () => {
   for (const [record, instant] of [
-    [null, now], [state, now + 40 * 60_000],
+    [null, now],
     [{ ...state, xml: "broken" }, now],
     [{ ...state, priceValidUntil: new Date(now + 1000).toISOString() }, now + 1000],
     [{ ...state, checkedAt: "bad" }, now],

@@ -1,4 +1,3 @@
-const MAX_AGE_MS = 40 * 60 * 1000;
 const headers = { "Cache-Control": "no-store" };
 
 function unavailable() {
@@ -18,7 +17,8 @@ export async function serveFeed(request, env, now = Date.now()) {
         || !/^[a-f0-9]{64}$/.test(state.sha256)) return unavailable();
     const checked = Date.parse(state.checkedAt);
     const priceEnd = state.priceValidUntil === null ? Infinity : Date.parse(state.priceValidUntil);
-    if (!Number.isFinite(checked) || checked > now || now - checked >= MAX_AGE_MS
+    // The publisher validates each replacement. A late run leaves the last verified payload in KV.
+    if (!Number.isFinite(checked) || checked > now
         || Number.isNaN(priceEnd) || now >= priceEnd) return unavailable();
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(state.xml));
     const actual = Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, "0")).join("");
