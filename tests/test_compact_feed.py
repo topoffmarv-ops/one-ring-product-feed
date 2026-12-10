@@ -2,7 +2,7 @@ from datetime import datetime
 import unittest
 from xml.etree import ElementTree as ET
 
-from one_ring_ads.compact_feed import OFFER_IDS, canonical_card, render
+from one_ring_ads.compact_feed import OFFER_IDS, PRODUCT_COPY, canonical_card, render
 
 
 RING_IDS = frozenset(OFFER_IDS[:7])
@@ -90,3 +90,22 @@ class CompactFeedTests(unittest.TestCase):
             render(ET.tostring(root), "", self.get, now)
         with self.assertRaisesRegex(ValueError, "конфигурация акции"):
             render(self.source, "<script>const campaignConfigured = true;</script>", self.get, now)
+
+    def test_copy_preserves_offer_commerce_fields(self):
+        instant = datetime.fromisoformat("2026-12-14T23:59:59+03:00")
+        root, _ = render(self.source, self.promo, self.get, instant)
+        offers = root.findall("./shop/offers/offer")
+        self.assertEqual(set(PRODUCT_COPY), set(OFFER_IDS))
+        self.assertEqual(len(offers), 11)
+        self.assertIsNone(root.find("./shop/collections"))
+        for offer in offers:
+            product_id = offer.get("id")
+            title, description = PRODUCT_COPY[product_id]
+            self.assertEqual(offer.findtext("name"), title)
+            self.assertEqual(offer.findtext("description"), description)
+            self.assertEqual(offer.findtext("url"), f"https://one-ring.life/catalog/tproduct/{product_id}-ring")
+            self.assertEqual(offer.findtext("picture"), "https://static.tildacdn.com/image.png")
+            self.assertEqual(offer.findtext("currencyId"), "RUR")
+            self.assertEqual(offer.findtext("categoryId"), "1")
+            self.assertEqual(offer.findtext("price"), "850.00" if product_id in RING_IDS else "1000.00")
+            self.assertEqual(offer.findtext("oldprice"), "1000.00" if product_id in RING_IDS else None)

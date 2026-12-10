@@ -25,6 +25,55 @@ OFFER_IDS = (
 )
 
 
+# Approved copy is editorial only. The public catalog still supplies commerce data.
+PRODUCT_COPY = {
+    "736771651103": (
+        "Умное кольцо One Ring — холодное серебро",
+        "Отслеживание сна, пульса и активности. Виброуведомления и тихий будильник.",
+    ),
+    "574807180333": (
+        "Умное кольцо One Ring — тёмное серебро",
+        "Показатели сна, пульса и активности в приложении. Уведомления вибрацией.",
+    ),
+    "632267098303": (
+        "Умное кольцо One Ring — цвет «Чистое золото»",
+        "Отслеживание сна и пульса. Тихий будильник с вибрацией.",
+    ),
+    "186171009673": (
+        "Умное кольцо One Ring — цвет «Розовое золото»",
+        "Отслеживание сна, пульса и активности. Настраиваемые виброуведомления.",
+    ),
+    "658441216003": (
+        "Умное кольцо One Ring Display — серебристое",
+        "Время, пульс и заряд на дисплее кольца. Три уровня вибрации.",
+    ),
+    "813150381703": (
+        "Умное кольцо One Ring Display — чёрное",
+        "Дисплей на кольце, управление жестами и три уровня вибрации.",
+    ),
+    "233508283203": (
+        "Умное кольцо One Ring Display — золотистое",
+        "Время, пульс и заряд на дисплее кольца. Управление жестами.",
+    ),
+    "554478522523": (
+        "Свадебный комплект One Ring — два умных кольца",
+        "Два кольца One Ring. Для каждого можно выбрать свой цвет и размер.",
+    ),
+    "188517353573": (
+        "Умное кольцо One Ring и наручный виброметроном",
+        "Кольцо One Ring и наручный метроном Feel the Rhythm с вибрацией.",
+    ),
+    "310885726853": (
+        "Комплект One Ring и Keep Mindful Ring",
+        "В комплекте два кольца: One Ring и Keep Mindful Ring.",
+    ),
+    "472312617973": (
+        "«Сердца трёх» — комплект из трёх колец One Ring",
+        "Три кольца One Ring. Цвет и размер каждого можно выбрать отдельно.",
+    ),
+}
+
+
 def fetch(url):
     for attempt in range(3):
         try:
@@ -174,9 +223,11 @@ def render(xml, catalog_html, get, now):
             raise ValueError(f"В выгрузке Tilda отсутствует категория {category}")
         ET.SubElement(tree_categories, "category", id=category).text = categories[category]
     collection = ET.SubElement(shop, "offers")
-    for product_id, name, card, picture, price, oldprice, category in offers:
+    for product_id, _, card, picture, price, oldprice, category in offers:
         offer = ET.SubElement(collection, "offer", id=product_id)
-        fields = {"name": name, "url": card, "price": f"{price:.2f}", "currencyId": "RUR",
+        name, description = PRODUCT_COPY[product_id]
+        fields = {"name": name, "description": description, "url": card, "price": f"{price:.2f}",
+                  "currencyId": "RUR",
                   "categoryId": category, "picture": picture}
         if oldprice is not None:
             fields["oldprice"] = f"{oldprice:.2f}"
@@ -227,8 +278,8 @@ def main():
             tmp.unlink(missing_ok=True)
     except (OSError, ValueError, KeyError, ET.ParseError) as error:
         parser.exit(1, f"Фид не обновлён: {error}\n")
-    for product_id, title, _, _, price, _, _ in offers:
-        print(f"{product_id}\t{title}\t{price:.2f} ₽")
+    for product_id, _, _, _, price, _, _ in offers:
+        print(f"{product_id}\t{PRODUCT_COPY[product_id][0]}\t{price:.2f} ₽")
     print(args.output)
 
 
