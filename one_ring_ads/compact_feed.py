@@ -1,5 +1,6 @@
 """Build a compact local YML feed from One Ring's public Tilda catalog."""
 import argparse
+from copy import deepcopy
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -7,6 +8,7 @@ from decimal import Decimal
 from hashlib import sha256
 import json
 from html.parser import HTMLParser
+from http.client import IncompleteRead
 from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
@@ -82,6 +84,9 @@ def fetch(url):
         except HTTPError as error:
             if error.code not in (403, 429, 502, 503, 504) or attempt == 2:
                 raise
+        except (IncompleteRead, TimeoutError):
+            if attempt == 2:
+                raise ValueError(f"Tilda returned an incomplete response: {url}") from None
 
 
 def amount(value):
@@ -237,6 +242,49 @@ def render(xml, catalog_html, get, now):
     return root, offers
 
 
+def expand_product_sizes(root, source_xml, get):
+    """Replace one generic offer with the distinct sizes exported by Tilda."""
+    product_id = "736771651103"
+    collection = root.find("./shop/offers")
+    parent = collection.find(f"offer[@id='{product_id}']")
+    used_ids = {offer.get("id") for offer in collection}
+    seen_sizes = set()
+    versions = []
+    for source in ET.fromstring(source_xml).findall("./shop/offers/offer"):
+        if source.get("group_id") != product_id or source.get("available") == "false":
+            continue
+        identifier = source.get("id", "")
+        url = source.findtext("url", "")
+        size = source.findtext("param[@name='Размер (6-13)']", "").strip()
+        if (not re.fullmatch(r"[0-9]+", identifier) or identifier in used_ids
+                or size not in {str(i) for i in range(6, 14)} or size in seen_sizes
+                or parse_qsl(urlsplit(url).query) != [("editionuid", identifier)]
+                or canonical_card(url, product_id) != parent.findtext("url")):
+            raise ValueError(f"Некорректный или повторный вариант {identifier}")
+        final, content, body = get(url)
+        page = CardHTML()
+        page.feed(body.decode("utf-8"))
+        if (content != "text/html" or urlsplit(final) != urlsplit(url)
+                or not page.title or page.prices != {amount(source.findtext("price"))}):
+            raise ValueError(f"Карточка варианта {identifier} не подтверждена")
+        offer = deepcopy(parent)
+        offer.set("id", identifier)
+        offer.set("group_id", product_id)
+        offer.find("name").text += f", размер {size}"
+        offer.find("url").text = url
+        ET.SubElement(offer, "param", name="Размер").text = size
+        versions.append(offer)
+        used_ids.add(identifier)
+        seen_sizes.add(size)
+    if not versions:
+        raise ValueError("В Tilda нет размеров для карточки One Ring")
+    index = list(collection).index(parent)
+    collection.remove(parent)
+    for offset, offer in enumerate(versions):
+        collection.insert(index + offset, offer)
+    ET.indent(root)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("data/one-ring-compact.yml"))
@@ -250,6 +298,7 @@ def main():
         page = html.decode("utf-8")
         checked = datetime.now(timezone.utc)
         root, offers = render(xml, page, fetch, checked)
+        expand_product_sizes(root, xml, fetch)
         finished = datetime.now(timezone.utc)
         promo = published_promotion(page)
         boundary = promo[1] if promo and promo[0] and checked < promo[1] else None
